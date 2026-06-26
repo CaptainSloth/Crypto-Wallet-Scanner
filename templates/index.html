@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Wallet Scanner</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #f7931a;
+    --green: #3fb950; --red: #f85149; --blue: #58a6ff; --yellow: #d29922;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 1.2rem; font-weight: 600; }
+  header .logo { font-size: 1.5rem; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+
+  /* Scan bar */
+  .scan-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 24px; }
+  .scan-bar h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 14px; }
+  .scan-row { display: flex; gap: 10px; }
+  .scan-row input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 6px; font-size: 0.95rem; font-family: monospace; }
+  .scan-row input:focus { outline: none; border-color: var(--accent); }
+  .btn { padding: 10px 20px; border-radius: 6px; border: none; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: opacity .15s; }
+  .btn:hover { opacity: .85; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn-green { background: var(--green); color: #000; }
+  .btn-sm { padding: 6px 14px; font-size: 0.82rem; }
+
+  /* Progress bar */
+  .progress-wrap { margin-top: 14px; display: none; }
+  .progress-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width .3s; border-radius: 2px; }
+  .progress-text { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .stat-value { font-size: 1.8rem; font-weight: 700; margin-top: 4px; }
+
+  /* Wallet cards */
+  .wallets-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .wallets-header h2 { font-size: 1rem; font-weight: 600; }
+  .wallet-grid { display: flex; flex-direction: column; gap: 12px; }
+
+  .wallet-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .wallet-card.has-balance { border-color: var(--green); }
+  .wallet-header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; }
+  .wallet-header:hover { background: rgba(255,255,255,.03); }
+  .coin-badge { padding: 3px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; }
+  .coin-BTC { background: #f7931a22; color: #f7931a; border: 1px solid #f7931a44; }
+  .coin-LTC { background: #a0a0a022; color: #c0c0c0; border: 1px solid #a0a0a044; }
+  .coin-DOGE { background: #c2a63322; color: #c2a633; border: 1px solid #c2a63344; }
+  .wallet-type { font-size: 0.8rem; color: var(--muted); }
+  .wallet-path { font-size: 0.75rem; color: var(--muted); font-family: monospace; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wallet-meta { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+  .lock-icon { font-size: 0.9rem; }
+  .key-count { font-size: 0.8rem; color: var(--muted); }
+  .balance-badge { background: var(--green); color: #000; padding: 3px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; }
+  .chevron { color: var(--muted); transition: transform .2s; }
+  .wallet-card.open .chevron { transform: rotate(180deg); }
+
+  .wallet-body { border-top: 1px solid var(--border); padding: 16px 18px; display: none; }
+  .wallet-card.open .wallet-body { display: block; }
+
+  /* Passphrase unlock */
+  .unlock-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .unlock-row input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; font-family: monospace; }
+  .unlock-row input:focus { outline: none; border-color: var(--accent); }
+
+  /* Address table */
+  .addr-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-bottom: 14px; }
+  .addr-table th { text-align: left; padding: 6px 10px; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .addr-table td { padding: 7px 10px; border-bottom: 1px solid var(--border)22; font-family: monospace; }
+  .addr-table tr:last-child td { border-bottom: none; }
+  .addr-table .bal-cell { color: var(--green); font-weight: 600; }
+  .addr-table .zero { color: var(--border); }
+  .addr-mono { font-size: 0.78rem; }
+
+  /* Sweep section */
+  .sweep-section { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-top: 12px; }
+  .sweep-section h4 { font-size: 0.82rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 10px; }
+  .sweep-row { display: flex; gap: 8px; }
+  .sweep-row input { flex: 1; background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; font-family: monospace; }
+  .sweep-row input:focus { outline: none; border-color: var(--green); }
+
+  /* Action bar */
+  .action-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 18px; border-radius: 8px; font-size: 0.88rem; font-weight: 500; z-index: 100; max-width: 400px; animation: slideIn .2s ease; }
+  .toast.success { background: var(--green); color: #000; }
+  .toast.error { background: var(--red); color: #fff; }
+  .toast.info { background: var(--blue); color: #000; }
+  @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  /* Tx result */
+  .tx-result { background: var(--bg); border: 1px solid var(--green); border-radius: 6px; padding: 10px 14px; margin-top: 10px; font-family: monospace; font-size: 0.8rem; word-break: break-all; }
+  .tx-result .label { color: var(--muted); font-size: 0.75rem; margin-bottom: 4px; }
+
+  .empty-state { text-align: center; padding: 60px 24px; color: var(--muted); }
+  .empty-state .icon { font-size: 3rem; margin-bottom: 12px; }
+  .empty-state p { font-size: 0.9rem; }
+
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">🔍</span>
+  <h1>Crypto Wallet Scanner</h1>
+  <span style="margin-left:auto;font-size:.8rem;color:var(--muted)">Supports: Bitcoin · Litecoin · Dogecoin · MultiBit · MultiDoge</span>
+</header>
+
+<div class="container">
+
+  <!-- Scan bar -->
+  <div class="scan-bar">
+    <h2>Scan a Drive or Directory</h2>
+    <div class="scan-row">
+      <input type="text" id="scanPath" placeholder="/media/rob/Backup  or  /home/user  or  C:\Users\..." value="/media/rob/Backup">
+      <button class="btn btn-primary" id="scanBtn" onclick="startScan()">Scan</button>
+      <button class="btn btn-ghost" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-text" id="progressText">Scanning...</div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats" id="stats" style="display:none">
+    <div class="stat">
+      <div class="stat-label">Wallets Found</div>
+      <div class="stat-value" id="statWallets">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">With Balance</div>
+      <div class="stat-value" style="color:var(--green)" id="statBalance">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Encrypted</div>
+      <div class="stat-value" style="color:var(--yellow)" id="statEncrypted">0</div>
+    </div>
+  </div>
+
+  <!-- Wallet list -->
+  <div id="walletSection" style="display:none">
+    <div class="wallets-header">
+      <h2>Discovered Wallets</h2>
+      <button class="btn btn-ghost btn-sm" onclick="checkAllBalances()">Check All Balances</button>
+    </div>
+    <div class="wallet-grid" id="walletGrid"></div>
+  </div>
+
+  <div class="empty-state" id="emptyState">
+    <div class="icon">💾</div>
+    <p>Enter a directory path and click Scan to find crypto wallets</p>
+  </div>
+
+</div>
+
+<script>
+let walletData = {};
+let pollInterval = null;
+
+function toast(msg, type='info', duration=4000) {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), duration);
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(path, opts);
+  return r.json();
+}
+
+async function startScan() {
+  const path = document.getElementById('scanPath').value.trim();
+  if (!path) return;
+
+  document.getElementById('scanBtn').disabled = true;
+  document.getElementById('progressWrap').style.display = 'block';
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('walletSection').style.display = 'none';
+  document.getElementById('stats').style.display = 'none';
+  document.getElementById('walletGrid').innerHTML = '';
+  walletData = {};
+
+  const res = await api('POST', '/api/scan', {path});
+  if (res.error) { toast(res.error, 'error'); document.getElementById('scanBtn').disabled = false; return; }
+
+  pollInterval = setInterval(pollStatus, 800);
+}
+
+async function pollStatus() {
+  const status = await api('GET', '/api/scan/status');
+
+  const pct = status.scanned > 0 ? Math.min(99, (status.scanned / Math.max(status.scanned, 1)) * 100) : 20;
+  document.getElementById('progressFill').style.width = status.running ? '60%' : '100%';
+  document.getElementById('progressText').textContent =
+    status.running
+      ? `Scanning ${status.path}... found ${status.found} wallet(s)`
+      : `Done — found ${status.found} wallet(s)`;
+
+  // Update wallet grid
+  for (const w of status.wallets) {
+    if (!walletData[w.id]) {
+      walletData[w.id] = w;
+      renderWalletCard(w);
+    }
+  }
+
+  updateStats(status.wallets);
+
+  if (!status.running) {
+    clearInterval(pollInterval);
+    document.getElementById('scanBtn').disabled = false;
+    if (status.found === 0) {
+      document.getElementById('emptyState').style.display = 'block';
+      toast('No wallets found in that directory', 'info');
+    } else {
+      document.getElementById('walletSection').style.display = 'block';
+      document.getElementById('stats').style.display = 'grid';
+      toast(`Found ${status.found} wallet(s)`, 'success');
+    }
+  }
+}
+
+function updateStats(wallets) {
+  document.getElementById('statWallets').textContent = wallets.length;
+  document.getElementById('statBalance').textContent = wallets.filter(w => Object.keys(w.balances||{}).length > 0).length;
+  document.getElementById('statEncrypted').textContent = wallets.filter(w => w.encrypted).length;
+}
+
+function renderWalletCard(w) {
+  const grid = document.getElementById('walletGrid');
+  const div = document.createElement('div');
+  div.className = 'wallet-card';
+  div.id = `card-${w.id}`;
+  div.innerHTML = cardHTML(w);
+  grid.appendChild(div);
+}
+
+function cardHTML(w) {
+  const totalBal = Object.values(w.balances || {}).reduce((a,b)=>a+b, 0);
+  const typeLabel = {core:'Core wallet.dat', bitcoinj:'MultiBit/MultiDoge', keyfile:'Key backup'}[w.type] || w.type;
+  const shortPath = w.path.length > 60 ? '...' + w.path.slice(-57) : w.path;
+
+  return `
+  <div class="wallet-header" onclick="toggleCard('${w.id}')">
+    <span class="coin-badge coin-${w.coin}">${w.coin}</span>
+    <span class="wallet-type">${typeLabel}</span>
+    <span class="wallet-path" title="${w.path}">${shortPath}</span>
+    <div class="wallet-meta">
+      ${w.encrypted ? '<span class="lock-icon" title="Encrypted">🔒</span>' : '<span class="lock-icon" title="Unlocked">🔓</span>'}
+      <span class="key-count">${w.key_count} key${w.key_count!==1?'s':''}</span>
+      ${totalBal > 0 ? `<span class="balance-badge">${totalBal.toFixed(4)} ${w.coin}</span>` : ''}
+    </div>
+    <span class="chevron">▼</span>
+  </div>
+  <div class="wallet-body" id="body-${w.id}">
+    ${bodyHTML(w)}
+  </div>`;
+}
+
+function bodyHTML(w) {
+  const totalBal = Object.values(w.balances || {}).reduce((a,b)=>a+b, 0);
+  return `
+    ${w.encrypted ? `
+    <div class="unlock-row">
+      <input type="password" id="pass-${w.id}" placeholder="Enter passphrase..." onkeydown="if(event.key==='Enter')unlock('${w.id}')">
+      <button class="btn btn-ghost btn-sm" onclick="unlock('${w.id}')">Unlock</button>
+    </div>` : ''}
+
+    <div class="action-bar">
+      ${!w.encrypted ? `<button class="btn btn-ghost btn-sm" onclick="checkBalance('${w.id}')">Check Balances</button>` : ''}
+    </div>
+
+    <div id="addrs-${w.id}">
+      ${w.key_count > 0 && !w.encrypted ? addrTableHTML(w) : `<p style="color:var(--muted);font-size:.85rem">${w.encrypted ? 'Unlock to view addresses.' : 'No addresses extracted.'}</p>`}
+    </div>
+
+    ${totalBal > 0 ? `
+    <div class="sweep-section">
+      <h4>Sweep to Address</h4>
+      <div class="sweep-row">
+        <input type="text" id="sweep-addr-${w.id}" placeholder="Destination ${w.coin} address...">
+        <button class="btn btn-green btn-sm" onclick="sweep('${w.id}')">Sweep ${totalBal.toFixed(4)} ${w.coin}</button>
+      </div>
+      <div id="sweep-result-${w.id}"></div>
+    </div>` : ''}
+  `;
+}
+
+function addrTableHTML(w) {
+  if (!w.key_count) return '';
+  // We only have summary info; fetch detailed list on expand
+  return `<p style="color:var(--muted);font-size:.85rem">Click "Check Balances" to see addresses and balances.</p>
+  <div id="addr-detail-${w.id}"></div>`;
+}
+
+function toggleCard(wid) {
+  const card = document.getElementById(`card-${wid}`);
+  card.classList.toggle('open');
+}
+
+async function unlock(wid) {
+  const pass = document.getElementById(`pass-${wid}`).value;
+  if (!pass) return;
+  const btn = event.target;
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+  const res = await api('POST', `/api/wallet/${wid}/unlock`, {passphrase: pass});
+  btn.disabled = false; btn.textContent = 'Unlock';
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(`Unlocked — ${res.keys} key(s) extracted`, 'success');
+  walletData[wid].encrypted = false;
+  walletData[wid].key_count = res.keys;
+  refreshCard(wid);
+  checkBalance(wid);
+}
+
+async function checkBalance(wid) {
+  toast('Checking balances...', 'info', 8000);
+  const res = await api('POST', `/api/wallet/${wid}/balances`, {});
+  if (res.error) { toast(res.error, 'error'); return; }
+
+  walletData[wid].balances = res.balances;
+  const total = res.total || 0;
+  if (total > 0) {
+    toast(`Found ${total.toFixed(4)} ${walletData[wid].coin}!`, 'success', 6000);
+    document.getElementById(`card-${wid}`).classList.add('has-balance');
+  } else {
+    toast('No balance found on these addresses', 'info');
+  }
+
+  // Show address detail
+  const detail = document.getElementById(`addr-detail-${wid}`);
+  if (detail) {
+    detail.innerHTML = buildAddrTable(res.balances, walletData[wid]);
+  }
+  refreshCard(wid);
+  updateStats(Object.values(walletData));
+}
+
+function buildAddrTable(balances, w) {
+  const entries = Object.entries(balances);
+  if (entries.length === 0) return '<p style="color:var(--muted);font-size:.82rem;margin-top:8px">All addresses have zero balance.</p>';
+  let html = `<table class="addr-table" style="margin-top:10px">
+    <tr><th>Address</th><th>Balance (${w.coin})</th></tr>`;
+  for (const [addr, bal] of entries) {
+    html += `<tr><td class="addr-mono">${addr}</td><td class="bal-cell">${bal.toFixed(8)}</td></tr>`;
+  }
+  html += '</table>';
+  return html;
+}
+
+async function checkAllBalances() {
+  for (const wid of Object.keys(walletData)) {
+    if (!walletData[wid].encrypted) await checkBalance(wid);
+  }
+}
+
+async function sweep(wid) {
+  const toAddr = document.getElementById(`sweep-addr-${wid}`).value.trim();
+  if (!toAddr) { toast('Enter a destination address', 'error'); return; }
+
+  const btn = event.target;
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Broadcasting...';
+
+  const res = await api('POST', `/api/wallet/${wid}/sweep`, {to_addr: toAddr});
+  btn.disabled = false; btn.textContent = `Sweep`;
+
+  const resultEl = document.getElementById(`sweep-result-${wid}`);
+  if (res.error) { toast(res.error, 'error'); return; }
+
+  let html = '';
+  for (const r of res.results) {
+    if (r.txid) {
+      html += `<div class="tx-result"><div class="label">✓ Sent ${r.amount.toFixed(8)} ${r.coin} from ${r.from}</div>TXID: ${r.txid}</div>`;
+      toast(`Broadcast: ${r.amount.toFixed(6)} ${r.coin}`, 'success', 8000);
+    } else {
+      html += `<div class="tx-result" style="border-color:var(--red)"><div class="label">✗ Failed: ${r.from}</div>${r.error}</div>`;
+    }
+  }
+  if (!res.results.length) html = '<p style="color:var(--muted);font-size:.82rem;margin-top:8px">Nothing to sweep — check balances first.</p>';
+  resultEl.innerHTML = html;
+}
+
+function refreshCard(wid) {
+  const card = document.getElementById(`card-${wid}`);
+  const wasOpen = card.classList.contains('open');
+  card.innerHTML = cardHTML(walletData[wid]);
+  if (wasOpen) card.classList.add('open');
+}
+
+async function clearAll() {
+  clearInterval(pollInterval);
+  await api('POST', '/api/wallets/clear', {});
+  walletData = {};
+  document.getElementById('walletGrid').innerHTML = '';
+  document.getElementById('walletSection').style.display = 'none';
+  document.getElementById('stats').style.display = 'none';
+  document.getElementById('emptyState').style.display = 'block';
+  document.getElementById('progressWrap').style.display = 'none';
+  document.getElementById('scanBtn').disabled = false;
+}
+</script>
+</body>
+</html>

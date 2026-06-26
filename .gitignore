@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+*.key
+*.dat
+*.wallet
+wallet_*.txt
+*_key.txt
+*_keys.txt
+*.log
+.DS_Store
+venv/
+.venv/
